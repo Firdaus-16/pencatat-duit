@@ -1,0 +1,256 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Siapkan project Android
+        run: |
+          cat > settings.gradle <<'SAKU_EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "SakuKeuangan"
+          include ':app'
+          SAKU_EOF
+          cat > build.gradle <<'SAKU_EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          SAKU_EOF
+          cat > gradle.properties <<'SAKU_EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          SAKU_EOF
+          mkdir -p app
+          cat > app/build.gradle <<'SAKU_EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'id.saku.keuangan'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "id.saku.keuangan"
+                  minSdk 26
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                      // Agar APK release langsung bisa dipasang tanpa membuat keystore sendiri.
+                      // Untuk upload ke Play Store, ganti dengan signing config milik Anda.
+                      signingConfig signingConfigs.debug
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          SAKU_EOF
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'SAKU_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:allowBackup="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/AppTheme">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          SAKU_EOF
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/strings.xml <<'SAKU_EOF'
+          <resources>
+              <string name="app_name">Saku Keuangan</string>
+          </resources>
+          SAKU_EOF
+          mkdir -p app/src/main/res/values
+          cat > app/src/main/res/values/themes.xml <<'SAKU_EOF'
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+                  <item name="android:statusBarColor">#1D5C4A</item>
+                  <item name="android:navigationBarColor">#17201C</item>
+                  <item name="android:windowBackground">@color/bg</item>
+              </style>
+              <color name="bg">#F1F4F1</color>
+              <color name="ic_bg">#1D5C4A</color>
+          </resources>
+          SAKU_EOF
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'SAKU_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          SAKU_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'SAKU_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <!-- Ikon dompet sederhana, area aman 66dp di tengah kanvas 108dp -->
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M34,38h36a6,6 0,0 1,6 6v4H58a8,8 0,0 0,0 16h18v4a6,6 0,0 1,-6 6H34a6,6 0,0 1,-6 -6V44a6,6 0,0 1,6 -6z"/>
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M58,52h20v8H58a4,4 0,0 1,0 -8z"/>
+              <path android:fillColor="#1D5C4A"
+                  android:pathData="M60,56m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0"/>
+              <path android:fillColor="#9FE0C8"
+                  android:pathData="M38,34l22,-6a3,3 0,0 1,3.7 2.1L64.8,34H38z"/>
+          </vector>
+          SAKU_EOF
+          mkdir -p app/src/main/java/id/saku/keuangan
+          cat > app/src/main/java/id/saku/keuangan/MainActivity.java <<'SAKU_EOF'
+          package id.saku.keuangan;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          import java.io.OutputStream;
+          import java.nio.charset.StandardCharsets;
+
+          public class MainActivity extends Activity {
+              private static final int REQ_SAVE = 41;
+              private static final int REQ_OPEN = 42;
+
+              private WebView web;
+              private String pendingContent;
+              private ValueCallback<Uri[]> fileCallback;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  web = new WebView(this);
+                  setContentView(web);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);          // localStorage = tempat data disimpan
+                  s.setDatabaseEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setTextZoom(100);
+
+                  web.addJavascriptInterface(new Bridge(), "SakuAndroid");
+                  web.setWebViewClient(new WebViewClient());
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                          if (fileCallback != null) fileCallback.onReceiveValue(null);
+                          fileCallback = cb;
+                          Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                          i.addCategory(Intent.CATEGORY_OPENABLE);
+                          i.setType("*/*");
+                          startActivityForResult(i, REQ_OPEN);
+                          return true;
+                      }
+                  });
+
+                  if (savedInstanceState != null) web.restoreState(savedInstanceState);
+                  else web.loadUrl("file:///android_asset/index.html");
+              }
+
+              /** Dipanggil dari JavaScript untuk menyimpan file ekspor / backup. */
+              class Bridge {
+                  @JavascriptInterface
+                  public void saveFile(String name, String content, String mime) {
+                      runOnUiThread(() -> {
+                          pendingContent = content;
+                          Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                          i.addCategory(Intent.CATEGORY_OPENABLE);
+                          i.setType(mime == null || mime.isEmpty() ? "text/plain" : mime);
+                          i.putExtra(Intent.EXTRA_TITLE, name);
+                          startActivityForResult(i, REQ_SAVE);
+                      });
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == REQ_SAVE) {
+                      boolean ok = false;
+                      if (resultCode == RESULT_OK && data != null && data.getData() != null && pendingContent != null) {
+                          try (OutputStream os = getContentResolver().openOutputStream(data.getData())) {
+                              os.write(pendingContent.getBytes(StandardCharsets.UTF_8));
+                              ok = true;
+                          } catch (Exception ignored) { }
+                      }
+                      pendingContent = null;
+                      web.evaluateJavascript("window.sakuFileResult&&sakuFileResult(" + ok + ")", null);
+                  } else if (requestCode == REQ_OPEN && fileCallback != null) {
+                      Uri[] res = (resultCode == RESULT_OK && data != null && data.getData() != null)
+                              ? new Uri[]{data.getData()} : null;
+                      fileCallback.onReceiveValue(res);
+                      fileCallback = null;
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  web.evaluateJavascript("window.sakuBack?sakuBack():false", value -> {
+                      if (!"true".equals(value)) MainActivity.super.onBackPressed();
+                  });
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle out) {
+                  super.onSaveInstanceState(out);
+                  web.saveState(out);
+              }
+          }
+          SAKU_EOF
+          mkdir -p app/src/main/assets
+          cp index.html app/src/main/assets/index.html
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build APK
+        run: gradle assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SakuKeuangan-apk
+          path: app/build/outputs/apk/release/*.apk
