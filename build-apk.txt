@@ -3,7 +3,11 @@ name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -51,12 +55,21 @@ jobs:
                   versionName "1.1"
               }
 
+              signingConfigs {
+                  saku {
+                      // Kunci tetap milik Firdaus (diisi dari GitHub Secret KEYSTORE_B64),
+                      // supaya APK baru bisa dipasang sebagai UPDATE tanpa menghapus data.
+                      storeFile file("saku.jks")
+                      storePassword "sakufirdaus"
+                      keyAlias "saku"
+                      keyPassword "sakufirdaus"
+                  }
+              }
+
               buildTypes {
                   release {
                       minifyEnabled false
-                      // Agar APK release langsung bisa dipasang tanpa membuat keystore sendiri.
-                      // Untuk upload ke Play Store, ganti dengan signing config milik Anda.
-                      signingConfig signingConfigs.debug
+                      signingConfig file("saku.jks").exists() ? signingConfigs.saku : signingConfigs.debug
                   }
               }
               compileOptions {
@@ -250,6 +263,16 @@ jobs:
           SAKU_EOF
           mkdir -p app/src/main/assets
           cp index.html app/src/main/assets/index.html
+      - name: Pasang kunci tanda tangan
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/saku.jks
+            echo "Kunci tetap Firdaus dipakai"
+          else
+            echo "::warning::Secret KEYSTORE_B64 belum diisi. APK memakai kunci acak sehingga tidak bisa dipasang sebagai update."
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -265,3 +288,16 @@ jobs:
         with:
           name: SakuKeuangan-apk
           path: SakuKeuangan-v1.1-by-Firdaus.apk
+      - name: Terbitkan di halaman Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.${{ github.run_number }}
+          name: Saku Keuangan v1.1 (build ${{ github.run_number }})
+          make_latest: true
+          files: SakuKeuangan-v1.1-by-Firdaus.apk
+          body: |
+            Saku Keuangan - pencatat keuangan pribadi. Dibuat oleh Firdaus.
+
+            Android: unduh file SakuKeuangan-v1.1-by-Firdaus.apk di bagian Assets di bawah, lalu pasang.
+
+            iPhone: buka https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ di Safari, ketuk tombol Bagikan, lalu "Tambah ke Layar Utama".
