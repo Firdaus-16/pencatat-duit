@@ -258,6 +258,10 @@ function seed(){
 
 var S=load();
 if(!S||!S.v){S=seed();save()}
+(function(){var has=function(id){return S.categories.some(function(c){return c.id===id})};
+  if(!has("adj_inc"))S.categories.push({id:"adj_inc",name:"Penyesuaian saldo",icon:"⚖️",type:"inc",color:"#5A6FA8"});
+  if(!has("adj_exp"))S.categories.push({id:"adj_exp",name:"Penyesuaian saldo",icon:"⚖️",type:"exp",color:"#5A6FA8"});
+  save()})();
 
 /* ---------- derived ---------- */
 function cat(id){for(var i=0;i<S.categories.length;i++)if(S.categories[i].id===id)return S.categories[i];return {name:"Tanpa kategori",icon:"❔",color:"#888",type:"exp"}}
@@ -454,7 +458,7 @@ R.settings=function(){
 
 function render(){
   var fn=R[view.screen]||R.home;
-  $("#view").innerHTML=fn()+'<footer class="wm">Saku Keuangan v1.1 · dibuat oleh <b>Firdaus</b></footer>';setNav();
+  $("#view").innerHTML=fn()+'<footer class="wm">Saku Keuangan v1.2 · dibuat oleh <b>Firdaus</b></footer>';setNav();
   var q=$("#q");if(q)q.addEventListener("input",function(){view.q=q.value;var l=$("#txlist");if(l)l.innerHTML=txList()});
 }
 
@@ -493,11 +497,15 @@ function txForm(t,presetType){
 }
 function walletForm(id){
   var w=id?wal(id):{name:"",type:"cash",initial:0},isNew=!id;
-  openSheet('<h3>'+(isNew?"Tambah dompet":"Ubah dompet")+'</h3><form class="form" id="wf"><div class="field"><label for="w-n">Nama</label><input id="w-n" value="'+esc(w.name)+'" placeholder="mis. Tabungan, Kartu debit" required></div><div class="field"><label for="w-t">Jenis</label><select id="w-t"><option value="cash">💵 Tunai</option><option value="bank">🏦 Rekening bank</option><option value="ewallet">📲 Dompet digital</option></select></div><div class="field"><label for="w-i">Saldo awal</label><input id="w-i" data-amt inputmode="numeric" value="'+grp(w.initial)+'" placeholder="0"></div><button class="btn block" type="submit">Simpan</button>'+(isNew?"":'<button class="btn danger block" type="button" id="w-del">Hapus dompet</button>')+'</form>',function(sh){
+  openSheet('<h3>'+(isNew?"Tambah dompet":"Ubah dompet")+'</h3><form class="form" id="wf"><div class="field"><label for="w-n">Nama</label><input id="w-n" value="'+esc(w.name)+'" placeholder="mis. Tabungan, Kartu debit" required></div><div class="field"><label for="w-t">Jenis</label><select id="w-t"><option value="cash">💵 Tunai</option><option value="bank">🏦 Rekening bank</option><option value="ewallet">📲 Dompet digital</option></select></div><div class="field"><label for="'+(isNew?"w-i":"w-b")+'">'+(isNew?"Saldo awal":"Saldo")+'</label>'+(isNew?'<input id="w-i" data-amt inputmode="numeric" value="" placeholder="0">':'<input id="w-b" data-amt inputmode="numeric" value="'+grp(Math.max(0,balance(id)))+'" placeholder="0"><p class="small muted" style="margin:6px 0 0" id="w-diff">Ubah sesuai uang yang sebenarnya ada. Selisihnya dicatat otomatis sebagai "Penyesuaian saldo" di riwayat.</p>')+'</div>'+'<button class="btn block" type="submit">Simpan</button>'+(isNew?"":'<button class="btn danger block" type="button" id="w-del">Hapus dompet</button>')+'</form>',function(sh){
     bindAmount(sh);sh.querySelector("#w-t").value=w.type;
+    var wb=sh.querySelector("#w-b"),wbTouched=false;if(wb){var cur=balance(id);wb.addEventListener("input",function(){wbTouched=true;var d=num(wb.value)-cur;sh.querySelector("#w-diff").textContent=d===0?"Sama dengan saldo di aplikasi, tidak ada selisih.":(d>0?"Selisih +":"Selisih -")+fmt(Math.abs(d)).replace("-","")+" akan dicatat sebagai penyesuaian saldo."})}
     sh.querySelector("#wf").onsubmit=function(e){e.preventDefault();var n=sh.querySelector("#w-n").value.trim();if(!n)return;
       if(isNew)S.wallets.push({id:uid(),name:n,type:sh.querySelector("#w-t").value,initial:num(sh.querySelector("#w-i").value)});
-      else{w.name=n;w.type=sh.querySelector("#w-t").value;w.initial=num(sh.querySelector("#w-i").value)}
+      else{w.name=n;w.type=sh.querySelector("#w-t").value;
+        var wbi=sh.querySelector("#w-b");
+        if(wbi&&wbTouched){var diff=num(wbi.value)-balance(id);
+          if(diff!==0)S.tx.push({id:uid(),type:diff>0?"inc":"exp",amount:Math.abs(diff),catId:diff>0?"adj_inc":"adj_exp",walletId:id,toWalletId:null,date:today(),note:"Penyesuaian saldo "+n})}}
       save();closeSheet();render();toast("Dompet disimpan")};
     var d=sh.querySelector("#w-del");if(d)d.onclick=function(){var used=S.tx.some(function(t){return t.walletId===id||t.toWalletId===id});
       if(used){toast("Dompet masih dipakai di transaksi, tidak bisa dihapus");return}
