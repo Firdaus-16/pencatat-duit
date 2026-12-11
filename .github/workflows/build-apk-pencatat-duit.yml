@@ -1,8 +1,13 @@
+# Saku Keuangan - build APK otomatis. Dibuat oleh Firdaus.
 name: Build APK
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -46,16 +51,25 @@ jobs:
                   applicationId "id.saku.keuangan"
                   minSdk 26
                   targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 3
+                  versionName "1.2"
+              }
+
+              signingConfigs {
+                  saku {
+                      // Kunci tetap milik Firdaus (diisi dari GitHub Secret KEYSTORE_B64),
+                      // supaya APK baru bisa dipasang sebagai UPDATE tanpa menghapus data.
+                      storeFile file("saku.jks")
+                      storePassword "sakufirdaus"
+                      keyAlias "saku"
+                      keyPassword "sakufirdaus"
+                  }
               }
 
               buildTypes {
                   release {
                       minifyEnabled false
-                      // Agar APK release langsung bisa dipasang tanpa membuat keystore sendiri.
-                      // Untuk upload ke Play Store, ganti dengan signing config milik Anda.
-                      signingConfig signingConfigs.debug
+                      signingConfig file("saku.jks").exists() ? signingConfigs.saku : signingConfigs.debug
                   }
               }
               compileOptions {
@@ -169,6 +183,14 @@ jobs:
                   s.setDatabaseEnabled(true);
                   s.setAllowFileAccess(true);
                   s.setTextZoom(100);
+                  // Layar selalu pas lebar HP: tidak bisa di-zoom & tidak melebar saat mengetik
+                  s.setUseWideViewPort(true);
+                  s.setLoadWithOverviewMode(true);
+                  s.setSupportZoom(false);
+                  s.setBuiltInZoomControls(false);
+                  s.setDisplayZoomControls(false);
+                  web.setHorizontalScrollBarEnabled(false);
+                  web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
 
                   web.addJavascriptInterface(new Bridge(), "SakuAndroid");
                   web.setWebViewClient(new WebViewClient());
@@ -241,6 +263,16 @@ jobs:
           SAKU_EOF
           mkdir -p app/src/main/assets
           cp index.html app/src/main/assets/index.html
+      - name: Pasang kunci tanda tangan
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/saku.jks
+            echo "Kunci tetap Firdaus dipakai"
+          else
+            echo "::warning::Secret KEYSTORE_B64 belum diisi. APK memakai kunci acak sehingga tidak bisa dipasang sebagai update."
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -250,7 +282,22 @@ jobs:
           gradle-version: '8.7'
       - name: Build APK
         run: gradle assembleRelease --no-daemon
+      - name: Beri nama file
+        run: cp app/build/outputs/apk/release/app-release.apk SakuKeuangan-v1.2-by-Firdaus.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SakuKeuangan-apk
-          path: app/build/outputs/apk/release/*.apk
+          path: SakuKeuangan-v1.2-by-Firdaus.apk
+      - name: Terbitkan di halaman Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.${{ github.run_number }}
+          name: Saku Keuangan v1.2 (build ${{ github.run_number }})
+          make_latest: true
+          files: SakuKeuangan-v1.2-by-Firdaus.apk
+          body: |
+            Saku Keuangan - pencatat keuangan pribadi. Dibuat oleh Firdaus.
+
+            Android: unduh file SakuKeuangan-v1.2-by-Firdaus.apk di bagian Assets di bawah, lalu pasang.
+
+            iPhone: buka https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ di Safari, ketuk tombol Bagikan, lalu "Tambah ke Layar Utama".
