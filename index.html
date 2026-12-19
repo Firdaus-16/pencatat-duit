@@ -260,6 +260,7 @@ var S=load();
 if(!S||!S.v){S=seed();save()}
 (function(){var has=function(id){return S.categories.some(function(c){return c.id===id})};
   if(!has("adj_inc"))S.categories.push({id:"adj_inc",name:"Penyesuaian saldo",icon:"⚖️",type:"inc",color:"#5A6FA8"});
+  if(!has("fee_exp"))S.categories.push({id:"fee_exp",name:"Biaya admin",icon:"🏦",type:"exp",color:"#8A6A4F"});
   if(!has("adj_exp"))S.categories.push({id:"adj_exp",name:"Penyesuaian saldo",icon:"⚖️",type:"exp",color:"#5A6FA8"});
   save()})();
 
@@ -323,7 +324,7 @@ R.home=function(){
   var ym=ymKey(now.getFullYear(),now.getMonth()),s=sums(monthTx(ym)),h="";
   if(S.sample)h+='<div class="banner"><p>Ini <b>data contoh</b> supaya Anda bisa melihat cara kerjanya.</p><button class="btn sm" data-act="clearSample">Mulai kosong</button></div>';
   h+='<section class="hero"><div><div class="lbl">Total saldo semua dompet</div><div class="big">'+fmt(totalBal())+'</div></div><div class="row"><div class="pill"><span class="lbl">Pemasukan '+BLN[now.getMonth()]+'</span><b>'+fmt(s.inc)+'</b></div><div class="pill"><span class="lbl">Pengeluaran '+BLN[now.getMonth()]+'</span><b>'+fmt(s.exp)+'</b></div></div></section>';
-  h+='<div class="chips">'+S.wallets.map(function(w){var b=balance(w.id);return '<button class="wchip" data-act="go" data-s="wallets"><div class="n">'+walIcon(w.type)+" "+esc(w.name)+'</div><b class="'+(b<0?"exp":"")+'">'+fmt(b)+'</b></button>'}).join("")+'</div>';
+  h+='<div class="chips">'+S.wallets.map(function(w){var b=balance(w.id);return '<button class="wchip" data-act="go" data-s="wallets"><div class="n">'+walIcon(w.type)+" "+esc(w.name)+'</div><b class="'+(b<0?"exp":"")+'">'+fmt(b)+'</b></button>'}).join("")+'</div>'+(S.wallets.length>1?'<button class="btn ghost block" data-act="transfer">🔁 Pindahkan saldo (tarik tunai, setor, isi e-wallet)</button>':'');
   // budget
   var bt=0,bs=0,sp=spentBy(ym);Object.keys(S.budgets).forEach(function(k){if(S.budgets[k]>0){bt+=S.budgets[k];bs+=sp[k]||0}});
   if(bt>0){var p=bs/bt,dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),left=dim-now.getDate()+1;
@@ -397,7 +398,7 @@ R.more=function(){
 };
 R.wallets=function(){
   header(SUB.wallets,backBtn+' <button class="iconbtn" data-act="walletForm" aria-label="Tambah dompet" style="display:inline-grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>');
-  return '<div class="hero"><div class="lbl">Total saldo</div><div class="big">'+fmt(totalBal())+'</div></div><div class="card list">'+S.wallets.map(function(w){var b=balance(w.id);return '<button class="item" data-act="walletForm" data-id="'+w.id+'"><span class="ico" style="background:var(--surface2)">'+walIcon(w.type)+'</span><span class="mid"><div class="t">'+esc(w.name)+'</div><div class="s">'+({cash:"Tunai",bank:"Rekening bank",ewallet:"Dompet digital"}[w.type])+'</div></span><span class="amt '+(b<0?"exp":"")+'">'+fmt(b)+'</span></button>'}).join("")+'</div><button class="btn ghost block" data-act="transfer">🔁 Pindahkan saldo antar dompet</button>';
+  return '<div class="hero"><div class="lbl">Total saldo</div><div class="big">'+fmt(totalBal())+'</div></div><div class="card list">'+S.wallets.map(function(w){var b=balance(w.id);return '<button class="item" data-act="walletForm" data-id="'+w.id+'"><span class="ico" style="background:var(--surface2)">'+walIcon(w.type)+'</span><span class="mid"><div class="t">'+esc(w.name)+'</div><div class="s">'+({cash:"Tunai",bank:"Rekening bank",ewallet:"Dompet digital"}[w.type])+'</div></span><span class="amt '+(b<0?"exp":"")+'">'+fmt(b)+'</span></button>'}).join("")+'</div><button class="btn block" data-act="transfer">🔁 Pindahkan saldo antar dompet</button>';
 };
 R.budget=function(){
   header(SUB.budget,backBtn);
@@ -458,7 +459,7 @@ R.settings=function(){
 
 function render(){
   var fn=R[view.screen]||R.home;
-  $("#view").innerHTML=fn()+'<footer class="wm">Saku Keuangan v1.2 · dibuat oleh <b>Firdaus</b></footer>';setNav();
+  $("#view").innerHTML=fn()+'<footer class="wm">Saku Keuangan v1.3 · dibuat oleh <b>Firdaus</b></footer>';setNav();
   var q=$("#q");if(q)q.addEventListener("input",function(){view.q=q.value;var l=$("#txlist");if(l)l.innerHTML=txList()});
 }
 
@@ -494,6 +495,35 @@ function txForm(t,presetType){
     };
   }
   openSheet(body(),mount);
+}
+function transferForm(preset){
+  if(S.wallets.length<2){toast("Tambahkan satu dompet lagi dulu");return}
+  var by=function(t){return S.wallets.filter(function(w){return w.type===t})[0]};
+  var cash=by("cash"),bank=by("bank"),ew=by("ewallet");
+  var P={tarik:[bank,cash],setor:[cash,bank],topup:[bank,ew],tarikew:[ew,cash]};
+  var pr=preset&&P[preset]&&P[preset][0]&&P[preset][1]?P[preset]:[S.wallets[0],S.wallets[1]];
+  var opts=function(sel){return S.wallets.map(function(w){return '<option value="'+w.id+'"'+(w.id===sel?" selected":"")+'>'+walIcon(w.type)+" "+esc(w.name)+'</option>'}).join("")};
+  openSheet('<h3>Pindahkan saldo</h3><form class="form" id="tf"><div class="chips">'+[["tarik","💵 Tarik tunai"],["setor","🏦 Setor tunai"],["topup","📲 Isi e-wallet"],["tarikew","💵 Tarik e-wallet"]].map(function(x){return '<button type="button" class="chip" data-pre="'+x[0]+'">'+x[1]+'</button>'}).join("")+'</div>'+
+  '<div class="field"><label for="t-f">Dari</label><select id="t-f">'+opts(pr[0].id)+'</select><p class="small muted" style="margin:6px 0 0" id="t-fb"></p></div>'+
+  '<button type="button" class="btn ghost sm" id="t-sw" style="align-self:center">⇅ Tukar arah</button>'+
+  '<div class="field"><label for="t-t">Ke</label><select id="t-t">'+opts(pr[1].id)+'</select></div>'+
+  '<div class="amtbox"><span>Rp</span><input class="amount-in" id="t-a" data-amt inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Jumlah"></div>'+
+  '<div class="grid2"><div class="field"><label for="t-fee">Biaya admin (opsional)</label><input id="t-fee" data-amt inputmode="numeric" placeholder="0"></div><div class="field"><label for="t-d">Tanggal</label><input type="date" id="t-d" value="'+today()+'"></div></div>'+
+  '<div class="field"><label for="t-n">Catatan</label><input id="t-n" placeholder="Opsional"></div><p class="small exp" id="t-err" hidden></p><button class="btn block" type="submit">Pindahkan</button></form>',function(sh){
+    bindAmount(sh);var F=sh.querySelector("#t-f"),T=sh.querySelector("#t-t"),A=sh.querySelector("#t-a");
+    function info(){var b=balance(F.value);sh.querySelector("#t-fb").textContent="Saldo "+wal(F.value).name+": "+fmt(b)}
+    info();F.onchange=info;
+    sh.querySelectorAll("[data-pre]").forEach(function(c){c.onclick=function(){var q=P[c.dataset.pre];if(!q[0]||!q[1]){toast("Dompet jenisnya belum ada, tambahkan di menu Dompet");return}F.value=q[0].id;T.value=q[1].id;info()}});
+    sh.querySelector("#t-sw").onclick=function(){var x=F.value;F.value=T.value;T.value=x;info()};
+    setTimeout(function(){A.focus()},120);
+    sh.querySelector("#tf").onsubmit=function(e){e.preventDefault();var er=sh.querySelector("#t-err"),amt=num(A.value),fee=num(sh.querySelector("#t-fee").value);
+      var m=amt<=0?"Isi jumlahnya dulu.":F.value===T.value?"Dompet asal dan tujuan harus berbeda.":(amt+fee>balance(F.value)&&!sh.dataset.ok)?"Saldo "+wal(F.value).name+" kurang ("+fmt(balance(F.value))+"). Tekan Pindahkan sekali lagi jika saldo di aplikasi memang belum sesuai.":"";
+      if(m){er.textContent=m;er.hidden=false;if(m.indexOf("kurang")>0)sh.dataset.ok="1";return}
+      var d=sh.querySelector("#t-d").value||today(),n=sh.querySelector("#t-n").value.trim();
+      S.tx.push({id:uid(),type:"tr",amount:amt,catId:null,walletId:F.value,toWalletId:T.value,date:d,note:n});
+      if(fee>0)S.tx.push({id:uid(),type:"exp",amount:fee,catId:"fee_exp",walletId:F.value,toWalletId:null,date:d,note:"Biaya admin"+(n?" - "+n:"")});
+      save();closeSheet();render();toast("Dipindahkan "+fmt(amt)+" ke "+wal(T.value).name)};
+  });
 }
 function walletForm(id){
   var w=id?wal(id):{name:"",type:"cash",initial:0},isNew=!id;
@@ -651,7 +681,7 @@ var A={
   rep:function(d){view.repType=d.t;render()},
   dtab:function(d){view.debtTab=d.t;render()},
   walletForm:function(d){walletForm(d.id)},
-  transfer:function(){txForm(null,"tr")},
+  transfer:function(){transferForm()},
   budgetForm:budgetForm,debtForm:debtForm,debtView:function(d){debtView(d.id)},
   goalForm:function(d){goalForm(d.id)},goalView:function(d){goalView(d.id)},
   billForm:function(d){billForm(d.id)},payBill:function(d){payBill(d.id)},catForm:function(d){catForm(d.id)},
