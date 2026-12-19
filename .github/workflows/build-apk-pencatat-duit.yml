@@ -1,14 +1,14 @@
 # Saku Keuangan - build APK otomatis. Dibuat oleh Firdaus.
 name: Build APK
-
+ 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
+ 
 permissions:
   contents: write
-
+ 
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,19 +42,19 @@ jobs:
           plugins {
               id 'com.android.application'
           }
-
+ 
           android {
               namespace 'id.saku.keuangan'
               compileSdk 34
-
+ 
               defaultConfig {
                   applicationId "id.saku.keuangan"
                   minSdk 26
                   targetSdk 34
-                  versionCode 3
-                  versionName "1.2"
+                  versionCode 4
+                  versionName "1.3"
               }
-
+ 
               signingConfigs {
                   saku {
                       // Kunci tetap milik Firdaus (diisi dari GitHub Secret KEYSTORE_B64),
@@ -65,7 +65,7 @@ jobs:
                       keyPassword "sakufirdaus"
                   }
               }
-
+ 
               buildTypes {
                   release {
                       minifyEnabled false
@@ -148,7 +148,7 @@ jobs:
           mkdir -p app/src/main/java/id/saku/keuangan
           cat > app/src/main/java/id/saku/keuangan/MainActivity.java <<'SAKU_EOF'
           package id.saku.keuangan;
-
+ 
           import android.app.Activity;
           import android.content.Intent;
           import android.net.Uri;
@@ -159,24 +159,24 @@ jobs:
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
-
+ 
           import java.io.OutputStream;
           import java.nio.charset.StandardCharsets;
-
+ 
           public class MainActivity extends Activity {
               private static final int REQ_SAVE = 41;
               private static final int REQ_OPEN = 42;
-
+ 
               private WebView web;
               private String pendingContent;
               private ValueCallback<Uri[]> fileCallback;
-
+ 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   web = new WebView(this);
                   setContentView(web);
-
+ 
                   WebSettings s = web.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);          // localStorage = tempat data disimpan
@@ -191,7 +191,7 @@ jobs:
                   s.setDisplayZoomControls(false);
                   web.setHorizontalScrollBarEnabled(false);
                   web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
-
+ 
                   web.addJavascriptInterface(new Bridge(), "SakuAndroid");
                   web.setWebViewClient(new WebViewClient());
                   web.setWebChromeClient(new WebChromeClient() {
@@ -206,11 +206,11 @@ jobs:
                           return true;
                       }
                   });
-
+ 
                   if (savedInstanceState != null) web.restoreState(savedInstanceState);
                   else web.loadUrl("file:///android_asset/index.html");
               }
-
+ 
               /** Dipanggil dari JavaScript untuk menyimpan file ekspor / backup. */
               class Bridge {
                   @JavascriptInterface
@@ -225,7 +225,7 @@ jobs:
                       });
                   }
               }
-
+ 
               @Override
               protected void onActivityResult(int requestCode, int resultCode, Intent data) {
                   super.onActivityResult(requestCode, resultCode, data);
@@ -246,14 +246,14 @@ jobs:
                       fileCallback = null;
                   }
               }
-
+ 
               @Override
               public void onBackPressed() {
                   web.evaluateJavascript("window.sakuBack?sakuBack():false", value -> {
                       if (!"true".equals(value)) MainActivity.super.onBackPressed();
                   });
               }
-
+ 
               @Override
               protected void onSaveInstanceState(Bundle out) {
                   super.onSaveInstanceState(out);
@@ -283,21 +283,22 @@ jobs:
       - name: Build APK
         run: gradle assembleRelease --no-daemon
       - name: Beri nama file
-        run: cp app/build/outputs/apk/release/app-release.apk SakuKeuangan-v1.2-by-Firdaus.apk
+        run: cp app/build/outputs/apk/release/app-release.apk SakuKeuangan-v1.3-by-Firdaus.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SakuKeuangan-apk
-          path: SakuKeuangan-v1.2-by-Firdaus.apk
+          path: SakuKeuangan-v1.3-by-Firdaus.apk
       - name: Terbitkan di halaman Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.2.${{ github.run_number }}
-          name: Saku Keuangan v1.2 (build ${{ github.run_number }})
+          tag_name: v1.3.${{ github.run_number }}
+          name: Saku Keuangan v1.3 (build ${{ github.run_number }})
           make_latest: true
-          files: SakuKeuangan-v1.2-by-Firdaus.apk
+          files: SakuKeuangan-v1.3-by-Firdaus.apk
           body: |
             Saku Keuangan - pencatat keuangan pribadi. Dibuat oleh Firdaus.
-
-            Android: unduh file SakuKeuangan-v1.2-by-Firdaus.apk di bagian Assets di bawah, lalu pasang.
-
+ 
+            Android: unduh file SakuKeuangan-v1.3-by-Firdaus.apk di bagian Assets di bawah, lalu pasang.
+ 
             iPhone: buka https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ di Safari, ketuk tombol Bagikan, lalu "Tambah ke Layar Utama".
+ 
