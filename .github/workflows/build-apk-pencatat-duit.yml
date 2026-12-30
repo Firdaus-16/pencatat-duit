@@ -51,8 +51,8 @@ jobs:
                   applicationId "id.saku.keuangan"
                   minSdk 26
                   targetSdk 34
-                  versionCode 4
-                  versionName "1.3"
+                  versionCode 5
+                  versionName "1.4"
               }
  
               signingConfigs {
@@ -283,22 +283,22 @@ jobs:
       - name: Build APK
         run: gradle assembleRelease --no-daemon
       - name: Beri nama file
-        run: cp app/build/outputs/apk/release/app-release.apk SakuKeuangan-v1.3-by-Firdaus.apk
+        run: cp app/build/outputs/apk/release/app-release.apk SakuKeuangan-v1.4-by-Firdaus.apk
       - uses: actions/upload-artifact@v4
         with:
           name: SakuKeuangan-apk
-          path: SakuKeuangan-v1.3-by-Firdaus.apk
+          path: SakuKeuangan-v1.4-by-Firdaus.apk
       - name: Terbitkan di halaman Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.${{ github.run_number }}
-          name: Saku Keuangan v1.3 (build ${{ github.run_number }})
+          tag_name: v1.4.${{ github.run_number }}
+          name: Saku Keuangan v1.4 (build ${{ github.run_number }})
           make_latest: true
-          files: SakuKeuangan-v1.3-by-Firdaus.apk
+          files: SakuKeuangan-v1.4-by-Firdaus.apk
           body: |
             Saku Keuangan - pencatat keuangan pribadi. Dibuat oleh Firdaus.
  
-            Android: unduh file SakuKeuangan-v1.3-by-Firdaus.apk di bagian Assets di bawah, lalu pasang.
+            Android: unduh file SakuKeuangan-v1.4-by-Firdaus.apk di bagian Assets di bawah, lalu pasang.
  
             iPhone: buka https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ di Safari, ketuk tombol Bagikan, lalu "Tambah ke Layar Utama".
  
