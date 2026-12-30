@@ -259,16 +259,22 @@ function seed(){
 var S=load();
 if(!S||!S.v){S=seed();save()}
 (function(){var has=function(id){return S.categories.some(function(c){return c.id===id})};
-  if(!has("adj_inc"))S.categories.push({id:"adj_inc",name:"Penyesuaian saldo",icon:"⚖️",type:"inc",color:"#5A6FA8"});
-  if(!has("fee_exp"))S.categories.push({id:"fee_exp",name:"Biaya admin",icon:"🏦",type:"exp",color:"#8A6A4F"});
-  if(!has("adj_exp"))S.categories.push({id:"adj_exp",name:"Penyesuaian saldo",icon:"⚖️",type:"exp",color:"#5A6FA8"});
-  save()})();
+  migrate();save()})();
+/* Penyesuaian saldo = revisi murni: mengubah saldo dompet, tidak dihitung sebagai pemasukan/pengeluaran */
+function migrate(){
+  if(!S.categories.some(function(c){return c.id==="fee_exp"}))S.categories.push({id:"fee_exp",name:"Biaya admin",icon:"🏦",type:"exp",color:"#8A6A4F"});
+  S.tx.forEach(function(t){
+    if(t.catId==="adj_inc"||t.catId==="adj_exp"){t.amount=t.catId==="adj_inc"?Math.abs(t.amount):-Math.abs(t.amount);t.type="adj";t.catId=null;t.toWalletId=null}
+  });
+  S.categories=S.categories.filter(function(c){return c.id!=="adj_inc"&&c.id!=="adj_exp"});
+  if(S.budgets){delete S.budgets.adj_inc;delete S.budgets.adj_exp}
+}
 
 /* ---------- derived ---------- */
 function cat(id){for(var i=0;i<S.categories.length;i++)if(S.categories[i].id===id)return S.categories[i];return {name:"Tanpa kategori",icon:"❔",color:"#888",type:"exp"}}
 function wal(id){for(var i=0;i<S.wallets.length;i++)if(S.wallets[i].id===id)return S.wallets[i];return {name:"?",type:"cash"}}
 function walIcon(t){return t==="bank"?"🏦":t==="ewallet"?"📲":"💵"}
-function balance(wid){var b=wal(wid).initial||0;S.tx.forEach(function(t){if(t.type==="inc"&&t.walletId===wid)b+=t.amount;else if(t.type==="exp"&&t.walletId===wid)b-=t.amount;else if(t.type==="tr"){if(t.walletId===wid)b-=t.amount;if(t.toWalletId===wid)b+=t.amount}});return b}
+function balance(wid){var b=wal(wid).initial||0;S.tx.forEach(function(t){if(t.type==="inc"&&t.walletId===wid)b+=t.amount;else if(t.type==="exp"&&t.walletId===wid)b-=t.amount;else if(t.type==="adj"&&t.walletId===wid)b+=t.amount;else if(t.type==="tr"){if(t.walletId===wid)b-=t.amount;if(t.toWalletId===wid)b+=t.amount}});return b}
 function totalBal(){return S.wallets.reduce(function(a,w){return a+balance(w.id)},0)}
 function monthTx(ym){return S.tx.filter(function(t){return ymOf(t.date)===ym})}
 function sums(list){var r={inc:0,exp:0};list.forEach(function(t){if(t.type==="inc")r.inc+=t.amount;else if(t.type==="exp")r.exp+=t.amount});return r}
@@ -313,6 +319,7 @@ function monthSw(){return '<div class="monthsw"><button data-act="mon" data-d="-
 function txItem(t){
   var c,title,sub,amt,cls;
   if(t.type==="tr"){c={icon:"🔁",color:"#5A6FA8"};title=t.note||"Transfer";sub=wal(t.walletId).name+" → "+wal(t.toWalletId).name;amt=fmt(t.amount);cls="muted"}
+  else if(t.type==="adj"){c={icon:"⚖️",color:"#5A6FA8"};title=t.note||"Penyesuaian saldo";sub="Revisi saldo · "+wal(t.walletId).name+" · tidak masuk laporan";amt=(t.amount>=0?"+":"-")+fmt(t.amount).replace("-","");cls="muted"}
   else{c=cat(t.catId);title=t.note||c.name;sub=c.name+" · "+wal(t.walletId).name;amt=(t.type==="inc"?"+":"-")+fmt(t.amount).replace("-","");cls=t.type}
   return '<button class="item" data-act="editTx" data-id="'+t.id+'"><span class="ico" style="background:'+c.color+'22">'+c.icon+'</span><span class="mid"><div class="t">'+esc(title)+'</div><div class="s">'+esc(sub)+'</div></span><span class="amt '+cls+'">'+amt+'</span></button>';
 }
@@ -342,7 +349,7 @@ R.tx=function(){
   var s=sums(monthTx(curYM()));
   var h=monthSw()+'<div class="grid2"><div class="stat"><div class="k">Pemasukan</div><div class="v inc">'+fmt(s.inc)+'</div></div><div class="stat"><div class="k">Pengeluaran</div><div class="v exp">'+fmt(s.exp)+'</div></div></div>';
   h+='<input class="search" id="q" type="search" enterkeyhint="search" placeholder="Cari catatan, kategori, dompet…" value="'+esc(view.q)+'">';
-  h+='<div class="chips">'+[["all","Semua"],["exp","Pengeluaran"],["inc","Pemasukan"],["tr","Transfer"]].map(function(f){return '<button class="chip" data-act="txf" data-f="'+f[0]+'" aria-pressed="'+(view.txFilter===f[0])+'">'+f[1]+'</button>'}).join("")+'</div>';
+  h+='<div class="chips">'+[["all","Semua"],["exp","Pengeluaran"],["inc","Pemasukan"],["tr","Transfer"],["adj","Penyesuaian"]].map(function(f){return '<button class="chip" data-act="txf" data-f="'+f[0]+'" aria-pressed="'+(view.txFilter===f[0])+'">'+f[1]+'</button>'}).join("")+'</div>';
   return h+'<div id="txlist" style="display:flex;flex-direction:column;gap:14px">'+txList()+'</div>';
 };
 function txList(){
@@ -454,12 +461,12 @@ R.settings=function(){
   '<button class="item" data-act="restore"><span class="ico" style="background:var(--surface2)">♻️</span><span class="mid"><div class="t">Pulihkan dari backup</div><div class="s">Ganti data dengan isi file backup</div></span></button>'+
   '<button class="item" data-act="reset"><span class="ico" style="background:var(--surface2)">🗑️</span><span class="mid"><div class="t exp">Hapus semua data</div><div class="s">Mulai dari awal</div></span></button></div>'+
   '<p class="small muted" style="margin:4px 2px">Saku menyimpan data hanya di perangkat ini, tanpa akun dan tanpa internet. Buat backup secara berkala agar data tidak hilang saat ganti HP.</p>'+
-  '<div class="card" style="text-align:center"><div style="font-size:30px">👛</div><b>Saku Keuangan</b><div class="small muted">Versi 1.1 · Android &amp; iPhone</div><div class="small" style="margin-top:6px">Dibuat oleh <b style="color:var(--brand)">Firdaus</b></div></div>';
+  '<div class="card" style="text-align:center"><div style="font-size:30px">👛</div><b>Saku Keuangan</b><div class="small muted">Versi 1.4 · Android &amp; iPhone</div><div class="small" style="margin-top:6px">Dibuat oleh <b style="color:var(--brand)">Firdaus</b></div></div>';
 };
 
 function render(){
   var fn=R[view.screen]||R.home;
-  $("#view").innerHTML=fn()+'<footer class="wm">Saku Keuangan v1.3 · dibuat oleh <b>Firdaus</b></footer>';setNav();
+  $("#view").innerHTML=fn()+'<footer class="wm">Saku Keuangan v1.4 · dibuat oleh <b>Firdaus</b></footer>';setNav();
   var q=$("#q");if(q)q.addEventListener("input",function(){view.q=q.value;var l=$("#txlist");if(l)l.innerHTML=txList()});
 }
 
@@ -525,17 +532,22 @@ function transferForm(preset){
       save();closeSheet();render();toast("Dipindahkan "+fmt(amt)+" ke "+wal(T.value).name)};
   });
 }
+function adjView(t){
+  openSheet('<h3>Penyesuaian saldo</h3><p class="muted" style="margin:-6px 0 14px">'+esc(wal(t.walletId).name)+' · '+shortDate(t.date)+'</p><div class="stat" style="margin-bottom:12px"><div class="k">Revisi saldo</div><div class="v '+(t.amount>=0?"inc":"exp")+'" style="font-size:22px">'+(t.amount>=0?"+":"-")+fmt(t.amount).replace("-","")+'</div></div><p class="small muted" style="margin:0 0 14px">Ini hanya merevisi saldo dompet karena ada yang lupa dicatat. Tidak dihitung sebagai pemasukan maupun pengeluaran. Untuk mengubah angkanya, edit saldo lewat menu Dompet.</p><div class="row-btns"><button class="btn ghost" data-act="close">Tutup</button><button class="btn danger" id="adj-del">Hapus penyesuaian</button></div>',function(sh){
+    sh.querySelector("#adj-del").onclick=function(){confirmBox("Penyesuaian dihapus dan saldo "+wal(t.walletId).name+" kembali seperti sebelum direvisi.","Hapus",function(){S.tx=S.tx.filter(function(x){return x.id!==t.id});save();render();toast("Penyesuaian dihapus")})};
+  });
+}
 function walletForm(id){
   var w=id?wal(id):{name:"",type:"cash",initial:0},isNew=!id;
-  openSheet('<h3>'+(isNew?"Tambah dompet":"Ubah dompet")+'</h3><form class="form" id="wf"><div class="field"><label for="w-n">Nama</label><input id="w-n" value="'+esc(w.name)+'" placeholder="mis. Tabungan, Kartu debit" required></div><div class="field"><label for="w-t">Jenis</label><select id="w-t"><option value="cash">💵 Tunai</option><option value="bank">🏦 Rekening bank</option><option value="ewallet">📲 Dompet digital</option></select></div><div class="field"><label for="'+(isNew?"w-i":"w-b")+'">'+(isNew?"Saldo awal":"Saldo")+'</label>'+(isNew?'<input id="w-i" data-amt inputmode="numeric" value="" placeholder="0">':'<input id="w-b" data-amt inputmode="numeric" value="'+grp(Math.max(0,balance(id)))+'" placeholder="0"><p class="small muted" style="margin:6px 0 0" id="w-diff">Ubah sesuai uang yang sebenarnya ada. Selisihnya dicatat otomatis sebagai "Penyesuaian saldo" di riwayat.</p>')+'</div>'+'<button class="btn block" type="submit">Simpan</button>'+(isNew?"":'<button class="btn danger block" type="button" id="w-del">Hapus dompet</button>')+'</form>',function(sh){
+  openSheet('<h3>'+(isNew?"Tambah dompet":"Ubah dompet")+'</h3><form class="form" id="wf"><div class="field"><label for="w-n">Nama</label><input id="w-n" value="'+esc(w.name)+'" placeholder="mis. Tabungan, Kartu debit" required></div><div class="field"><label for="w-t">Jenis</label><select id="w-t"><option value="cash">💵 Tunai</option><option value="bank">🏦 Rekening bank</option><option value="ewallet">📲 Dompet digital</option></select></div><div class="field"><label for="'+(isNew?"w-i":"w-b")+'">'+(isNew?"Saldo awal":"Saldo")+'</label>'+(isNew?'<input id="w-i" data-amt inputmode="numeric" value="" placeholder="0">':'<input id="w-b" data-amt inputmode="numeric" value="'+grp(Math.max(0,balance(id)))+'" placeholder="0"><p class="small muted" style="margin:6px 0 0" id="w-diff">Ubah sesuai uang yang sebenarnya ada. Selisihnya dicatat sebagai "Penyesuaian saldo" di riwayat dan TIDAK dihitung sebagai pemasukan atau pengeluaran.</p>')+'</div>'+'<button class="btn block" type="submit">Simpan</button>'+(isNew?"":'<button class="btn danger block" type="button" id="w-del">Hapus dompet</button>')+'</form>',function(sh){
     bindAmount(sh);sh.querySelector("#w-t").value=w.type;
-    var wb=sh.querySelector("#w-b"),wbTouched=false;if(wb){var cur=balance(id);wb.addEventListener("input",function(){wbTouched=true;var d=num(wb.value)-cur;sh.querySelector("#w-diff").textContent=d===0?"Sama dengan saldo di aplikasi, tidak ada selisih.":(d>0?"Selisih +":"Selisih -")+fmt(Math.abs(d)).replace("-","")+" akan dicatat sebagai penyesuaian saldo."})}
+    var wb=sh.querySelector("#w-b"),wbTouched=false;if(wb){var cur=balance(id);wb.addEventListener("input",function(){wbTouched=true;var d=num(wb.value)-cur;sh.querySelector("#w-diff").textContent=d===0?"Sama dengan saldo di aplikasi, tidak ada selisih.":(d>0?"Selisih +":"Selisih -")+fmt(Math.abs(d)).replace("-","")+" hanya merevisi saldo, tidak masuk laporan."})}
     sh.querySelector("#wf").onsubmit=function(e){e.preventDefault();var n=sh.querySelector("#w-n").value.trim();if(!n)return;
       if(isNew)S.wallets.push({id:uid(),name:n,type:sh.querySelector("#w-t").value,initial:num(sh.querySelector("#w-i").value)});
       else{w.name=n;w.type=sh.querySelector("#w-t").value;
         var wbi=sh.querySelector("#w-b");
         if(wbi&&wbTouched){var diff=num(wbi.value)-balance(id);
-          if(diff!==0)S.tx.push({id:uid(),type:diff>0?"inc":"exp",amount:Math.abs(diff),catId:diff>0?"adj_inc":"adj_exp",walletId:id,toWalletId:null,date:today(),note:"Penyesuaian saldo "+n})}}
+          if(diff!==0)S.tx.push({id:uid(),type:"adj",amount:diff,catId:null,walletId:id,toWalletId:null,date:today(),note:"Penyesuaian saldo "+n})}}
       save();closeSheet();render();toast("Dompet disimpan")};
     var d=sh.querySelector("#w-del");if(d)d.onclick=function(){var used=S.tx.some(function(t){return t.walletId===id||t.toWalletId===id});
       if(used){toast("Dompet masih dipakai di transaksi, tidak bisa dihapus");return}
@@ -637,13 +649,13 @@ function deliver(name,content,mime){
 }
 function exportCsv(){
   var rows=[["Tanggal","Jenis","Kategori","Dompet","Ke Dompet","Jumlah","Catatan"]];
-  sortTx(S.tx).forEach(function(t){rows.push([t.date,{inc:"Pemasukan",exp:"Pengeluaran",tr:"Transfer"}[t.type],t.catId?cat(t.catId).name:"",wal(t.walletId).name,t.toWalletId?wal(t.toWalletId).name:"",t.amount,t.note])});
+  sortTx(S.tx).forEach(function(t){rows.push([t.date,{inc:"Pemasukan",exp:"Pengeluaran",tr:"Transfer",adj:"Penyesuaian saldo (tidak dihitung)"}[t.type],t.catId?cat(t.catId).name:"",wal(t.walletId).name,t.toWalletId?wal(t.toWalletId).name:"",t.amount,t.note])});
   var csv=rows.map(function(r){return r.map(function(v){v=String(v==null?"":v);return /[",;\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")}).join("\n");
   deliver("saku-transaksi-"+today()+".csv","﻿"+csv,"text/csv");
 }
 function restoreFrom(text){
   try{var d=JSON.parse(text);if(!d||!d.v||!Array.isArray(d.tx)||!Array.isArray(d.wallets))throw 0;
-    confirmBox("Data sekarang ("+S.tx.length+" transaksi) akan diganti dengan isi backup ("+d.tx.length+" transaksi).","Pulihkan",function(){S=d;S.settings=S.settings||{theme:"system",pin:null};["debts","goals","bills"].forEach(function(k){S[k]=S[k]||[]});S.budgets=S.budgets||{};save();applyTheme();view.screen="home";render();toast("Data berhasil dipulihkan")});
+    confirmBox("Data sekarang ("+S.tx.length+" transaksi) akan diganti dengan isi backup ("+d.tx.length+" transaksi).","Pulihkan",function(){S=d;S.settings=S.settings||{theme:"system",pin:null};["debts","goals","bills"].forEach(function(k){S[k]=S[k]||[]});S.budgets=S.budgets||{};migrate();save();applyTheme();view.screen="home";render();toast("Data berhasil dipulihkan")});
   }catch(e){toast("File bukan backup Saku yang valid")}
 }
 function restore(){
@@ -675,7 +687,7 @@ function lockScreen(){
 var A={
   go:function(d){view.screen=d.s;if(d.s==="home"||d.s==="more"){view.y=now.getFullYear();view.m=now.getMonth()}render();window.scrollTo(0,0)},
   addTx:function(){txForm(null)},
-  editTx:function(d){var t=S.tx.filter(function(x){return x.id===d.id})[0];if(t)txForm(JSON.parse(JSON.stringify(t)))},
+  editTx:function(d){var t=S.tx.filter(function(x){return x.id===d.id})[0];if(!t)return;if(t.type==="adj")adjView(t);else txForm(JSON.parse(JSON.stringify(t)))},
   mon:function(d){var m=view.m+(+d.d);view.y+=Math.floor(m/12);view.m=((m%12)+12)%12;render()},
   txf:function(d){view.txFilter=d.f;render()},
   rep:function(d){view.repType=d.t;render()},
